@@ -14,64 +14,46 @@ public class RuleEngineService {
     @Autowired
     private RuleRepository ruleRepository;
 
-    private static final Map<Character, Character> NORMALIZE_MAP = new HashMap<>();
+    private static final Map<Character, Character> LEET = new HashMap<>();
     static {
-        NORMALIZE_MAP.put('0', 'o');
-        NORMALIZE_MAP.put('1', 'i');
-        NORMALIZE_MAP.put('3', 'e');
-        NORMALIZE_MAP.put('4', 'a');
-        NORMALIZE_MAP.put('5', 's');
-        NORMALIZE_MAP.put('7', 't');
-        NORMALIZE_MAP.put('8', 'b');
-        NORMALIZE_MAP.put('@', 'a');
-        NORMALIZE_MAP.put('$', 's');
+        LEET.put('0', 'o'); LEET.put('1', 'i'); LEET.put('3', 'e');
+        LEET.put('4', 'a'); LEET.put('5', 's'); LEET.put('7', 't');
+        LEET.put('8', 'b'); LEET.put('@', 'a'); LEET.put('$', 's');
     }
 
     public String checkPrompt(String prompt) {
-        String normalized = normalize(prompt);
+        String text = " " + normalize(prompt) + " ";
 
         List<Rule> activeRules = ruleRepository.findByIsActiveTrue();
-
         for (Rule rule : activeRules) {
-            String normalizedKeyword = normalize(rule.getKeyword());
-
-            if (normalized.contains(normalizedKeyword)) {
-                return "BLOCKED - Contains banned keyword: "
-                    + rule.getKeyword()
+            String keyword = normalize(rule.getKeyword());
+            if (keyword.isEmpty()) continue;
+            if (text.contains(" " + keyword + " ")) {
+                return "BLOCKED - Contains banned keyword: " + rule.getKeyword()
                     + " [" + rule.getCategory() + " - " + rule.getSeverity() + "]";
             }
         }
-
         return "ALLOWED";
     }
 
+    // lowercase, undo leetspeak, turn symbols into spaces, collapse repeats
     private String normalize(String input) {
         if (input == null) return "";
-
-        String lower = input.toLowerCase();
-
-        StringBuilder substituted = new StringBuilder();
-        for (char c : lower.toCharArray()) {
-            substituted.append(NORMALIZE_MAP.getOrDefault(c, c));
+        StringBuilder sb = new StringBuilder();
+        for (char c : input.toLowerCase().toCharArray()) {
+            char m = LEET.getOrDefault(c, c);
+            sb.append(Character.isLetterOrDigit(m) ? m : ' ');
         }
+        String spaced = sb.toString().replaceAll("\\s+", " ").trim();
 
-        String noSeparators = substituted.toString()
-            .replaceAll("[\\s._\\-*]+", "");
-
-        StringBuilder collapsed = new StringBuilder();
+        StringBuilder out = new StringBuilder();
         char last = '\0';
-        int repeatCount = 0;
-        for (char c : noSeparators.toCharArray()) {
-            if (c == last) {
-                repeatCount++;
-                if (repeatCount >= 2) continue;
-            } else {
-                repeatCount = 0;
-            }
-            collapsed.append(c);
+        int run = 0;
+        for (char c : spaced.toCharArray()) {
+            if (c == last) { run++; if (run >= 2) continue; } else { run = 0; }
+            out.append(c);
             last = c;
         }
-
-        return collapsed.toString();
+        return out.toString();
     }
 }

@@ -167,7 +167,7 @@ java -cp $cp com.promptshield.eval.EvaluationRunner
 ## Known limitations
 
 - **Keywords are context-blind.** A rule matches the words, not the meaning, so a phrase used harmlessly can still be blocked.
-- **Evasion handling is partial.** Leetspeak and symbol padding are handled; heavy letter-stretching can still slip through (`boooomb` normalizes to `boomb`, not `bomb`).
+- **Evasion handling is partial.** Leetspeak (`k1ll`), case changes and punctuation around a word are handled. Padding symbols *inside* a word (`k.i.l.l`) and stretching a letter in the middle of a word (`kiiill`) still slip past the rule engine; these gaps are pinned in the unit tests as known limitations.
 - **Vague or indirect requests get through** unless the AI layer scores them.
 - **Plain insults depend entirely on the AI layer**, which is the weakest part of the system.
 - **Free-model dependency.** If the OpenRouter call fails (model removed, rate limit, bad key), the service **silently returns a score of 0.0**, so the AI layer effectively turns off while everything still shows ALLOWED. This happened when a free model became paid-only.

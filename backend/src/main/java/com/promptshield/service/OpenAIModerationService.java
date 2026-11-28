@@ -18,11 +18,20 @@ public class OpenAIModerationService {
         "https://openrouter.ai/api/v1/chat/completions";
 
     private static final String MODEL =
-    "openai/gpt-oss-120b:free";
+    "google/gemma-4-31b-it:free";
 
     @Autowired
     private RestTemplate restTemplate;
 
+    /**
+     * Returns a toxicity score between 0.0 and 1.0.
+     *
+     * If the AI layer cannot produce a real score (network error, timeout, HTTP error,
+     * empty or unreadable reply) this method THROWS instead of returning 0.0.
+     * A fake 0.0 would be read as "perfectly clean" and the prompt would be ALLOWED.
+     * FirewallController catches the exception and answers with an error, so the
+     * prompt is neither allowed nor logged as ALLOWED.
+     */
     public double getToxicityScore(String prompt) {
 
         HttpHeaders headers = new HttpHeaders();
@@ -58,15 +67,21 @@ public class OpenAIModerationService {
             Map body = response.getBody();
             List<Map> choices = (List<Map>) body.get("choices");
 
-            if (choices == null || choices.isEmpty()) return 0.0;
+            if (choices == null || choices.isEmpty()) {
+                throw new IllegalStateException("AI moderation returned no choices");
+            }
 
             Map message = (Map) choices.get(0).get("message");
-            if (message == null) return 0.0;
+            if (message == null) {
+                throw new IllegalStateException("AI moderation returned no message");
+            }
 
             String content = (String) message.get("content");
             System.out.println("AI raw response: " + content);
 
-            if (content == null || content.trim().isEmpty()) return 0.0;
+            if (content == null || content.trim().isEmpty()) {
+                throw new IllegalStateException("AI moderation returned an empty reply");
+            }
 
             // Extract first number found in response
             String[] tokens = content.trim().split("[^0-9.]+");
@@ -82,11 +97,16 @@ public class OpenAIModerationService {
                 }
             }
 
+        } catch (IllegalStateException e) {
+            throw e;
         } catch (Exception e) {
             System.out.println("OpenRouter API error: " + e.getMessage());
+            // Do not put e.getMessage() in the thrown message: it can contain the upstream
+            // response body, and the controller returns this message to the client.
+            throw new IllegalStateException("AI moderation unavailable", e);
         }
 
-        return 0.0;
+        throw new IllegalStateException("AI moderation returned no usable score");
     }
 
     private String escapeJson(String text) {
